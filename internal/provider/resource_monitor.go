@@ -94,6 +94,7 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			},
 			"config_json": schema.StringAttribute{
 				Optional:    true,
+				Sensitive:   true,
 				Description: "Optional JSON-encoded monitor type-specific configuration (headers, expected_status, assertions, secret_refs).",
 			},
 			"status": schema.StringAttribute{

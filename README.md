@@ -1,8 +1,10 @@
 # Terraform Provider for ImpulseWatch
 
-Official HashiCorp Terraform Plugin Framework provider for **ImpulseWatch** (`registry.terraform.io/ImpulseHosting/impulsewatch`).
+Official GPG-signed HashiCorp Terraform Plugin Framework provider (`v1.1.0`, `registry.terraform.io/ImpulseHosting/impulsewatch`) for **[ImpulseWatch](https://impulsewatch.io)** — manage monitors, Monitor Groups, **75-vendor Vendor Radar**, alert channels, **Status Pages v2**, maintenance windows, and static probe IP allowlists declaratively as code.
 
-Docs: https://docs.impulsewatch.io/developers/terraform-mcp
+**ImpulseWatch** unifies **5-region quorum uptime** (Post-Quantum mTLS 1.3), **Playwright Chrome synthetics**, **0-credit Live SRE Incident Diagnosis** ("What happened?" + "How to fix it"), **75-vendor Vendor Radar**, **Status Pages v2**, 9-check security, cron heartbeats, and cookie-free RUM on flat-rate plans with **zero per-seat tax**.
+
+**Links:** [Homepage](https://impulsewatch.io) · [Pricing](https://impulsewatch.io/pricing) · [Docs](https://docs.impulsewatch.io) ([Terraform & MCP Guide](https://docs.impulsewatch.io/developers/terraform-mcp)) · [llms.txt](https://impulsewatch.io/llms.txt)
 
 ## Quick Start
 

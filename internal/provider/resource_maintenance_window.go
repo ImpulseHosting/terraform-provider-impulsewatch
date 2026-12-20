@@ -26,6 +26,7 @@ type maintenanceWindowResource struct {
 
 type maintenanceWindowResourceModel struct {
 	ID         types.String `tfsdk:"id"`
+	Name       types.String `tfsdk:"name"`
 	Title      types.String `tfsdk:"title"`
 	StartsAt   types.String `tfsdk:"starts_at"`
 	EndsAt     types.String `tfsdk:"ends_at"`
@@ -50,10 +51,17 @@ func (r *maintenanceWindowResource) Schema(_ context.Context, _ resource.SchemaR
 				Description:   "Unique UUID of the maintenance window.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
+			"name": schema.StringAttribute{
+				Optional:      true,
+				Computed:      true,
+				Description:   "Name of the maintenance window.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace(), stringplanmodifier.UseStateForUnknown()},
+			},
 			"title": schema.StringAttribute{
-				Required:      true,
-				Description:   "Title of the maintenance window.",
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Optional:           true,
+				DeprecationMessage: "Use `name` instead. `title` is kept as a backwards-compatible alias.",
+				Description:        "Deprecated alias for `name`.",
+				PlanModifiers:      []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"starts_at": schema.StringAttribute{
 				Required:      true,
@@ -98,8 +106,19 @@ func (r *maintenanceWindowResource) Create(ctx context.Context, req resource.Cre
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	windowName := ""
+	if !plan.Name.IsNull() && !plan.Name.IsUnknown() {
+		windowName = plan.Name.ValueString()
+	}
+	if windowName == "" && !plan.Title.IsNull() && !plan.Title.IsUnknown() {
+		windowName = plan.Title.ValueString()
+	}
+	if windowName == "" {
+		resp.Diagnostics.AddError("Missing Maintenance Window Name", "Either `name` (recommended) or `title` must be set.")
+		return
+	}
 	payload := map[string]any{
-		"title":     plan.Title.ValueString(),
+		"name":      windowName,
 		"starts_at": plan.StartsAt.ValueString(),
 		"ends_at":   plan.EndsAt.ValueString(),
 	}
@@ -121,7 +140,15 @@ func (r *maintenanceWindowResource) Create(ctx context.Context, req resource.Cre
 		return
 	}
 	plan.ID = types.StringValue(created.ID)
-	plan.Title = types.StringValue(created.Title)
+	resolvedName := created.EffectiveName()
+	if resolvedName == "" {
+		resolvedName = windowName
+	}
+	plan.Name = types.StringValue(resolvedName)
+	if !plan.Title.IsNull() {
+		plan.Title = types.StringValue(resolvedName)
+	}
+	syncStringList(ctx, &plan.MonitorIDs, created.MonitorIDs)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
@@ -140,13 +167,20 @@ func (r *maintenanceWindowResource) Read(ctx context.Context, req resource.ReadR
 		resp.Diagnostics.AddError("Error reading ImpulseWatch maintenance window", err.Error())
 		return
 	}
-	state.Title = types.StringValue(mw.Title)
+	resolvedName := mw.EffectiveName()
+	if resolvedName != "" {
+		state.Name = types.StringValue(resolvedName)
+		if !state.Title.IsNull() {
+			state.Title = types.StringValue(resolvedName)
+		}
+	}
 	if mw.StartsAt != "" {
 		state.StartsAt = types.StringValue(mw.StartsAt)
 	}
 	if mw.EndsAt != "" {
 		state.EndsAt = types.StringValue(mw.EndsAt)
 	}
+	syncStringList(ctx, &state.MonitorIDs, mw.MonitorIDs)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 

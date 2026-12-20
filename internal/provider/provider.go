@@ -88,6 +88,8 @@ func (p *ImpulseWatchProvider) Resources(_ context.Context) []func() resource.Re
 		NewAlertChannelResource,
 		NewStatusPageResource,
 		NewMaintenanceWindowResource,
+		NewGroupResource,
+		NewVendorRadarMonitorResource,
 	}
 }
 

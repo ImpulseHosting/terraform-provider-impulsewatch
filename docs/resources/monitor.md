@@ -1,12 +1,12 @@
 ---
 page_title: "impulsewatch_monitor Resource"
 description: |-
-  Manages an ImpulseWatch monitor (HTTP, API Chain, Chrome Synthetic, Heartbeat, SSL, Security, DNS, Domain, DNSBL, TCP, ICMP, UDP).
+  Manages an ImpulseWatch monitor (HTTP/TLS, API Chain, Heartbeat, Security, DNS, Domain, DNSBL, TCP, ICMP, Mail [SMTP/IMAP/POP3], UDP).
 ---
 
 # impulsewatch_monitor (Resource)
 
-Manages a multi-region monitor in ImpulseWatch.
+Manages a multi-region monitor in ImpulseWatch. Valid `type` values are `http`, `api`, `heartbeat`, `security`, `dns`, `domain`, `dnsbl`, `tcp`, `icmp`, `udp`, `smtp`, `imap`, and `pop3` (TLS/SSL expiry checks are configured via `config_json` on `http` monitors).
 
 ## Example Usage
 

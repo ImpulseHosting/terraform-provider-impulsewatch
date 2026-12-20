@@ -11,11 +11,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	tfprovider "github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func TestProviderSchemasAndRegistration(t *testing.T) {
 	ctx := context.Background()
-	p := New("1.0.0")()
+	p := New("1.1.0")()
 
 	var pMeta tfprovider.MetadataResponse
 	p.Metadata(ctx, tfprovider.MetadataRequest{}, &pMeta)
@@ -30,8 +31,8 @@ func TestProviderSchemasAndRegistration(t *testing.T) {
 	}
 
 	resources := p.Resources(ctx)
-	if len(resources) != 4 {
-		t.Fatalf("expected 4 resources, got %d", len(resources))
+	if len(resources) != 6 {
+		t.Fatalf("expected 6 resources, got %d", len(resources))
 	}
 	for _, fn := range resources {
 		r := fn()
@@ -96,15 +97,35 @@ func TestClientCRUDAndProbeIPsRoundTrip(t *testing.T) {
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": "sp-1", "slug": "acme", "title": "Acme Status", "is_public": true})
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/maintenance-windows":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["name"] == nil || body["name"] == "" {
+				http.Error(w, `{"error":"maintenance_window: name is required"}`, http.StatusBadRequest)
+				return
+			}
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": "mw-1", "title": "DB Upgrade"})
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "mw-1", "name": body["name"]})
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/groups":
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "grp-1", "name": "Production Core", "color": "#2563eb", "monitor_ids": []string{"mon-1"}})
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/groups":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"groups": []map[string]any{{"id": "grp-1", "name": "Production Core", "color": "#2563eb", "monitor_ids": []string{"mon-1"}}},
+			})
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/vendor-radar/monitors":
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "vr-1", "vendor_slug": "stripe", "early_warning_sensitivity": "high_confidence", "alert_channel_ids": []string{"ch-1"}})
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/vendor-radar/monitors":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"monitors": []map[string]any{{"id": "vr-1", "vendor_slug": "stripe", "early_warning_sensitivity": "high_confidence", "alert_channel_ids": []string{"ch-1"}}},
+			})
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer ts.Close()
 
-	cl := client.New("iw_tf_test", ts.URL, ts.URL+"/probe-ips.json", "1.0.0")
+	cl := client.New("iw_tf_test", ts.URL, ts.URL+"/probe-ips.json", "1.1.0")
 	ctx := context.Background()
 
 	mon, err := cl.CreateMonitor(ctx, map[string]any{"name": "API", "type": "http", "target": "https://api.example.com/healthz"})
@@ -128,12 +149,73 @@ func TestClientCRUDAndProbeIPsRoundTrip(t *testing.T) {
 	if err != nil || sp.ID != "sp-1" {
 		t.Fatalf("CreateStatusPage failed: %v", err)
 	}
-	mw, err := cl.CreateMaintenanceWindow(ctx, map[string]any{"title": "DB Upgrade"})
-	if err != nil || mw.ID != "mw-1" {
-		t.Fatalf("CreateMaintenanceWindow failed: %v", err)
+	mw, err := cl.CreateMaintenanceWindow(ctx, map[string]any{"name": "DB Upgrade"})
+	if err != nil || mw.ID != "mw-1" || mw.EffectiveName() != "DB Upgrade" {
+		t.Fatalf("CreateMaintenanceWindow failed: mw=%+v err=%v", mw, err)
+	}
+	grp, err := cl.CreateGroup(ctx, map[string]any{"name": "Production Core"})
+	if err != nil || grp.ID != "grp-1" {
+		t.Fatalf("CreateGroup failed: grp=%+v err=%v", grp, err)
+	}
+	if _, err := cl.GetGroup(ctx, "grp-1"); err != nil {
+		t.Fatalf("GetGroup failed: %v", err)
+	}
+	vr, err := cl.CreateVendorRadarMonitor(ctx, map[string]any{"vendor_slug": "stripe", "early_warning_sensitivity": "high_confidence"})
+	if err != nil || vr.ID != "vr-1" || vr.EarlyWarningSensitivity != "high_confidence" {
+		t.Fatalf("CreateVendorRadarMonitor failed: vr=%+v err=%v", vr, err)
+	}
+	if _, err := cl.GetVendorRadarMonitor(ctx, "vr-1"); err != nil {
+		t.Fatalf("GetVendorRadarMonitor failed: %v", err)
 	}
 	ips, err := cl.FetchProbeIPs(ctx)
 	if err != nil || len(ips.IPv4CIDRs) != 1 || ips.IPv4CIDRs[0] != "144.202.71.188/32" {
 		t.Fatalf("FetchProbeIPs failed: ips=%+v err=%v", ips, err)
+	}
+}
+
+func TestStateSyncPreservesAndUpdatesLists(t *testing.T) {
+	ctx := context.Background()
+
+	spModel := statusPageResourceModel{MonitorIDs: types.ListNull(types.StringType)}
+	syncStatusPageState(ctx, &spModel, &client.StatusPage{ID: "sp-1", Slug: "acme", Title: "Acme", MonitorIDs: []string{"m1", "m2"}})
+	if spModel.MonitorIDs.IsNull() || len(spModel.MonitorIDs.Elements()) != 2 {
+		t.Fatalf("expected 2 monitor_ids synced on status page, got %v", spModel.MonitorIDs)
+	}
+
+	grpModel := groupResourceModel{
+		MonitorIDs:       types.ListNull(types.StringType),
+		VendorMonitorIDs: types.ListNull(types.StringType),
+	}
+	syncGroupState(ctx, &grpModel, &client.MonitorGroup{
+		ID:               "grp-1",
+		Name:             "Core",
+		MonitorIDs:       []string{"m1"},
+		VendorMonitorIDs: []string{"vr-1"},
+	})
+	if len(grpModel.MonitorIDs.Elements()) != 1 || len(grpModel.VendorMonitorIDs.Elements()) != 1 {
+		t.Fatalf("expected group lists synced, got mon=%v vr=%v", grpModel.MonitorIDs, grpModel.VendorMonitorIDs)
+	}
+
+	vrModel := vendorRadarMonitorResourceModel{
+		SelectedComponents: types.ListNull(types.StringType),
+		AlertChannelIDs:    types.ListNull(types.StringType),
+		StatusPageIDs:      types.ListNull(types.StringType),
+	}
+	syncVendorRadarState(ctx, &vrModel, &client.VendorRadarMonitor{
+		ID:                      "vr-1",
+		VendorSlug:              "stripe",
+		EarlyWarningSensitivity: "high_confidence",
+		SelectedComponents:      []string{"API"},
+		AlertChannelIDs:         []string{"ch-1"},
+		StatusPageIDs:           []string{"sp-1"},
+	})
+	if len(vrModel.SelectedComponents.Elements()) != 1 || len(vrModel.AlertChannelIDs.Elements()) != 1 || len(vrModel.StatusPageIDs.Elements()) != 1 {
+		t.Fatalf("expected vendor radar lists synced")
+	}
+
+	monModel := monitorResourceModel{AlertChannelIDs: types.ListNull(types.StringType)}
+	syncMonitorState(ctx, &monModel, &client.Monitor{ID: "m1", Name: "API", Type: "http", Target: "https://example.com", AlertChannelIDs: []string{"ch-1"}})
+	if len(monModel.AlertChannelIDs.Elements()) != 1 {
+		t.Fatalf("expected monitor alert_channel_ids synced")
 	}
 }

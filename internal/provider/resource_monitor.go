@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -49,7 +50,7 @@ func (r *monitorResource) Metadata(_ context.Context, req resource.MetadataReque
 
 func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages an ImpulseWatch monitor (HTTP, API Chain, Chrome Synthetic, Heartbeat, SSL, Security, DNS, Domain, DNSBL, TCP, ICMP, Mail, UDP).",
+		Description: "Manages an ImpulseWatch monitor (HTTP/TLS, API Chain, Heartbeat, Security, DNS, Domain, DNSBL, TCP, ICMP, Mail [SMTP/IMAP/POP3], UDP).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -62,7 +63,8 @@ func (r *monitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			},
 			"type": schema.StringAttribute{
 				Required:      true,
-				Description:   "Monitor type (http, api, synthetic, heartbeat, ssl, security, dns, domain, dnsbl, tcp, icmp, udp).",
+				Description:   "Monitor type: http, api, heartbeat, security, dns, domain, dnsbl, tcp, icmp, udp, smtp, imap, or pop3 (TLS expiry checks are configured via config_json on http monitors).",
+				Validators:    []validator.String{stringOneOf("http", "api", "heartbeat", "security", "dns", "domain", "dnsbl", "tcp", "icmp", "udp", "smtp", "imap", "pop3")},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"target": schema.StringAttribute{
@@ -273,6 +275,9 @@ func syncMonitorState(ctx context.Context, model *monitorResourceModel, mon *cli
 		if listVal, d := types.ListValueFrom(ctx, types.StringType, mon.Regions); !d.HasError() {
 			model.Regions = listVal
 		}
+	}
+	if mon.AlertChannelIDs != nil {
+		syncStringList(ctx, &model.AlertChannelIDs, mon.AlertChannelIDs)
 	}
 	if mon.Heartbeat != nil && mon.Heartbeat.IngestToken != "" {
 		model.HeartbeatToken = types.StringValue(mon.Heartbeat.IngestToken)

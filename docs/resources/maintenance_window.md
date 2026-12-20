@@ -12,10 +12,9 @@ Schedules a maintenance window that suppresses false-positive alerts and publish
 
 ```hcl
 resource "impulsewatch_maintenance_window" "db_upgrade" {
-  title       = "TimescaleDB Primary Upgrade"
+  name        = "TimescaleDB Primary Upgrade"
   starts_at   = "2026-12-15T04:00:00Z"
   ends_at     = "2026-12-15T05:00:00Z"
   monitor_ids = [impulsewatch_monitor.checkout_api.id]
-  message     = "Scheduled database maintenance."
 }
 ```

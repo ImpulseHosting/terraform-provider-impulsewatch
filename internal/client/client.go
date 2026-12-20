@@ -249,14 +249,15 @@ func (c *Client) DeleteAlertChannel(ctx context.Context, id string) error {
 // --- Status Pages ---
 
 type StatusPage struct {
-	ID           string   `json:"id"`
-	Slug         string   `json:"slug"`
-	Title        string   `json:"title"`
-	CustomDomain string   `json:"custom_domain,omitempty"`
-	MonitorIDs   []string `json:"monitor_ids,omitempty"`
-	IsPublic     bool     `json:"is_public"`
-	Noindex      bool     `json:"noindex"`
-	WhiteLabel   bool     `json:"white_label"`
+	ID           string         `json:"id"`
+	Slug         string         `json:"slug"`
+	Title        string         `json:"title"`
+	CustomDomain string         `json:"custom_domain,omitempty"`
+	MonitorIDs   []string       `json:"monitor_ids,omitempty"`
+	IsPublic     bool           `json:"is_public"`
+	Noindex      bool           `json:"noindex"`
+	WhiteLabel   bool           `json:"white_label"`
+	Config       map[string]any `json:"config,omitempty"`
 }
 
 func (c *Client) CreateStatusPage(ctx context.Context, payload map[string]any) (*StatusPage, error) {
@@ -311,11 +312,19 @@ func (c *Client) DeleteStatusPage(ctx context.Context, id string) error {
 
 type MaintenanceWindow struct {
 	ID         string   `json:"id"`
-	Title      string   `json:"title"`
+	Name       string   `json:"name"`
+	Title      string   `json:"title,omitempty"`
 	StartsAt   string   `json:"starts_at"`
 	EndsAt     string   `json:"ends_at"`
 	MonitorIDs []string `json:"monitor_ids,omitempty"`
 	Message    string   `json:"message,omitempty"`
+}
+
+func (w *MaintenanceWindow) EffectiveName() string {
+	if w.Name != "" {
+		return w.Name
+	}
+	return w.Title
 }
 
 func (c *Client) CreateMaintenanceWindow(ctx context.Context, payload map[string]any) (*MaintenanceWindow, error) {
@@ -348,6 +357,132 @@ func (c *Client) DeleteMaintenanceWindow(ctx context.Context, id string) error {
 		return err
 	}
 	err = c.doJSON(ctx, http.MethodDelete, "/v1/maintenance-windows/"+seg, nil, nil)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+// --- Monitor Groups ---
+
+type MonitorGroup struct {
+	ID               string   `json:"id"`
+	Name             string   `json:"name"`
+	Description      string   `json:"description,omitempty"`
+	Color            string   `json:"color,omitempty"`
+	MonitorIDs       []string `json:"monitor_ids,omitempty"`
+	VendorMonitorIDs []string `json:"vendor_monitor_ids,omitempty"`
+}
+
+func (c *Client) CreateGroup(ctx context.Context, payload map[string]any) (*MonitorGroup, error) {
+	var out MonitorGroup
+	if err := c.doJSON(ctx, http.MethodPost, "/v1/groups", payload, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) GetGroup(ctx context.Context, id string) (*MonitorGroup, error) {
+	var resp struct {
+		Groups []MonitorGroup `json:"groups"`
+	}
+	if err := c.doJSON(ctx, http.MethodGet, "/v1/groups", nil, &resp); err != nil {
+		return nil, err
+	}
+	for i := range resp.Groups {
+		if resp.Groups[i].ID == id {
+			g := resp.Groups[i]
+			return &g, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+func (c *Client) UpdateGroup(ctx context.Context, id string, payload map[string]any) (*MonitorGroup, error) {
+	seg, err := safeSegment(id)
+	if err != nil {
+		return nil, err
+	}
+	var out MonitorGroup
+	if err := c.doJSON(ctx, http.MethodPatch, "/v1/groups/"+seg, payload, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) DeleteGroup(ctx context.Context, id string) error {
+	seg, err := safeSegment(id)
+	if err != nil {
+		return err
+	}
+	err = c.doJSON(ctx, http.MethodDelete, "/v1/groups/"+seg, nil, nil)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+// --- Vendor Radar Monitors ---
+
+type VendorRadarMonitor struct {
+	ID                           string   `json:"id"`
+	VendorSlug                   string   `json:"vendor_slug"`
+	DisplayName                  string   `json:"display_name,omitempty"`
+	SelectedComponents           []string `json:"selected_components,omitempty"`
+	AlertChannelIDs              []string `json:"alert_channel_ids,omitempty"`
+	StatusPageIDs                []string `json:"status_page_ids,omitempty"`
+	NotifyOnDegraded             bool     `json:"notify_on_degraded"`
+	NotifyOnOutage               bool     `json:"notify_on_outage"`
+	NotifyOnMaintenance          bool     `json:"notify_on_maintenance"`
+	NotifyOnRecovery             bool     `json:"notify_on_recovery"`
+	NotifyOnEarlyWarning         bool     `json:"notify_on_early_warning"`
+	EarlyWarningSensitivity      string   `json:"early_warning_sensitivity,omitempty"`
+	ShowEarlyWarningOnStatusPage bool     `json:"show_early_warning_on_status_page"`
+	Paused                       bool     `json:"paused"`
+}
+
+func (c *Client) CreateVendorRadarMonitor(ctx context.Context, payload map[string]any) (*VendorRadarMonitor, error) {
+	var out VendorRadarMonitor
+	if err := c.doJSON(ctx, http.MethodPost, "/v1/vendor-radar/monitors", payload, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) GetVendorRadarMonitor(ctx context.Context, id string) (*VendorRadarMonitor, error) {
+	var resp struct {
+		Monitors []VendorRadarMonitor `json:"monitors"`
+	}
+	if err := c.doJSON(ctx, http.MethodGet, "/v1/vendor-radar/monitors", nil, &resp); err != nil {
+		return nil, err
+	}
+	for i := range resp.Monitors {
+		if resp.Monitors[i].ID == id {
+			m := resp.Monitors[i]
+			return &m, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+func (c *Client) UpdateVendorRadarMonitor(ctx context.Context, id string, payload map[string]any) (*VendorRadarMonitor, error) {
+	seg, err := safeSegment(id)
+	if err != nil {
+		return nil, err
+	}
+	var out VendorRadarMonitor
+	if err := c.doJSON(ctx, http.MethodPatch, "/v1/vendor-radar/monitors/"+seg, payload, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) DeleteVendorRadarMonitor(ctx context.Context, id string) error {
+	seg, err := safeSegment(id)
+	if err != nil {
+		return err
+	}
+	err = c.doJSON(ctx, http.MethodDelete, "/v1/vendor-radar/monitors/"+seg, nil, nil)
 	if errors.Is(err, ErrNotFound) {
 		return nil
 	}

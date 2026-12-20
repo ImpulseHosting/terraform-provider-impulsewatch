@@ -11,7 +11,7 @@ terraform {
   required_providers {
     impulsewatch = {
       source  = "ImpulseHosting/impulsewatch"
-      version = "~> 1.0"
+      version = "~> 1.1"
     }
   }
 }
@@ -28,6 +28,16 @@ resource "impulsewatch_monitor" "api" {
   regions      = ["us-central", "us-east", "eu-central"]
 }
 ```
+
+## Resources & Data Sources
+
+- `impulsewatch_monitor`
+- `impulsewatch_alert_channel`
+- `impulsewatch_status_page`
+- `impulsewatch_maintenance_window`
+- `impulsewatch_group`
+- `impulsewatch_vendor_radar_monitor`
+- `data.impulsewatch_probe_ips`
 
 ## License
 

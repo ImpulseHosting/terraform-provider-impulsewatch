@@ -489,6 +489,81 @@ func (c *Client) DeleteVendorRadarMonitor(ctx context.Context, id string) error 
 	return err
 }
 
+// --- Database Monitors (PostgreSQL, MySQL / MariaDB, Valkey / Redis) ---
+
+type DatabaseAlertRules struct {
+	Preset          string `json:"preset,omitempty"`
+	NotifyOnWarning bool   `json:"notify_on_warning,omitempty"`
+}
+
+type DatabaseMonitor struct {
+	ID             string             `json:"id"`
+	Name           string             `json:"name"`
+	Engine         string             `json:"engine"`
+	CollectionMode string             `json:"collection_mode"`
+	HostDisplay    string             `json:"host_display"`
+	Port           int                `json:"port"`
+	DatabaseName   string             `json:"database_name"`
+	SSLMode        string             `json:"ssl_mode"`
+	IntervalSec    int                `json:"interval_sec"`
+	Paused         bool               `json:"paused"`
+	Status         string             `json:"status"`
+	AlertRules     DatabaseAlertRules `json:"alert_rules"`
+}
+
+type CreateDatabaseResponse struct {
+	Database  DatabaseMonitor `json:"database"`
+	PushToken string          `json:"push_token,omitempty"`
+}
+
+func (c *Client) CreateDatabase(ctx context.Context, payload map[string]any) (*CreateDatabaseResponse, error) {
+	var out CreateDatabaseResponse
+	if err := c.doJSON(ctx, http.MethodPost, "/v1/databases", payload, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) GetDatabase(ctx context.Context, id string) (*DatabaseMonitor, error) {
+	seg, err := safeSegment(id)
+	if err != nil {
+		return nil, err
+	}
+	var resp struct {
+		Database DatabaseMonitor `json:"database"`
+	}
+	if err := c.doJSON(ctx, http.MethodGet, "/v1/databases/"+seg, nil, &resp); err != nil {
+		return nil, err
+	}
+	return &resp.Database, nil
+}
+
+func (c *Client) UpdateDatabase(ctx context.Context, id string, payload map[string]any) (*DatabaseMonitor, error) {
+	seg, err := safeSegment(id)
+	if err != nil {
+		return nil, err
+	}
+	var resp struct {
+		Database DatabaseMonitor `json:"database"`
+	}
+	if err := c.doJSON(ctx, http.MethodPatch, "/v1/databases/"+seg, payload, &resp); err != nil {
+		return nil, err
+	}
+	return &resp.Database, nil
+}
+
+func (c *Client) DeleteDatabase(ctx context.Context, id string) error {
+	seg, err := safeSegment(id)
+	if err != nil {
+		return err
+	}
+	err = c.doJSON(ctx, http.MethodDelete, "/v1/databases/"+seg, nil, nil)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
 // --- Probe IPs Data Source ---
 
 type ProbeRegion struct {

@@ -16,7 +16,7 @@ import (
 
 func TestProviderSchemasAndRegistration(t *testing.T) {
 	ctx := context.Background()
-	p := New("1.1.0")()
+	p := New("1.2.0")()
 
 	var pMeta tfprovider.MetadataResponse
 	p.Metadata(ctx, tfprovider.MetadataRequest{}, &pMeta)
@@ -31,8 +31,8 @@ func TestProviderSchemasAndRegistration(t *testing.T) {
 	}
 
 	resources := p.Resources(ctx)
-	if len(resources) != 6 {
-		t.Fatalf("expected 6 resources, got %d", len(resources))
+	if len(resources) != 7 {
+		t.Fatalf("expected 7 resources, got %d", len(resources))
 	}
 	for _, fn := range resources {
 		r := fn()
@@ -125,7 +125,7 @@ func TestClientCRUDAndProbeIPsRoundTrip(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	cl := client.New("iw_tf_test", ts.URL, ts.URL+"/probe-ips.json", "1.1.0")
+	cl := client.New("iw_tf_test", ts.URL, ts.URL+"/probe-ips.json", "1.2.0")
 	ctx := context.Background()
 
 	mon, err := cl.CreateMonitor(ctx, map[string]any{"name": "API", "type": "http", "target": "https://api.example.com/healthz"})
